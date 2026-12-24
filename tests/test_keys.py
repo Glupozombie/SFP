@@ -178,3 +178,22 @@ def test_old_pkcs8_key_still_loads_and_upgrades_on_change(tmp_path) -> None:
     assert fingerprint_of(load_private_key(legacy_path, NEW_PASSWORD).public_key()) == fingerprint_of(
         legacy_key.public_key()
     )
+
+
+def test_low_order_public_key_rejected(tmp_path) -> None:
+    """Нулевой открытый ключ (точка малого порядка) нельзя импортировать/сохранить."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PublicKey
+
+    zero_key = X25519PublicKey.from_public_bytes(b"\x00" * 32)
+    path = tmp_path / "zero.pem"
+    path.write_bytes(
+        zero_key.public_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+    )
+    with pytest.raises(KeyFileError):
+        load_public_key(path)
+    with pytest.raises(KeyFileError):
+        save_public_key(zero_key, tmp_path / "zero2.pem")

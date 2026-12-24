@@ -1,8 +1,10 @@
 """Открытый ключ X25519: загрузка, проверка, отпечаток.
 
-Этот модуль безопасен для Encryptor: здесь НЕТ и не может быть кода работы
-с закрытым ключом. Encryptor импортирует только отсюда — и физически не
-имеет доступа к закрытому ключу получателя.
+Этот модуль безопасен для Encryptor: здесь нет работы с закрытым ключом
+получателя. Encryptor импортирует только отсюда — и физически не имеет
+доступа к закрытому ключу получателя. (Одноразовый эфемерный ключ внутри
+``ensure_usable_public_key`` нужен лишь для проверки входного открытого
+ключа и не является ключом Decryptor.)
 """
 
 from __future__ import annotations
@@ -11,7 +13,7 @@ import hashlib
 from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PublicKey
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
 
 from .errors import DestinationExistsError, KeyFileError
 
@@ -48,6 +50,27 @@ def format_fingerprint(fingerprint: bytes) -> str:
     return " ".join(hex_text[i : i + 4] for i in range(0, len(hex_text), 4))
 
 
+def ensure_usable_public_key(public_key: X25519PublicKey) -> None:
+    """Отклонить открытые ключи точек малого порядка (small-order).
+
+    Для таких ключей X25519-обмен даёт предсказуемый (нулевой) общий
+    секрет, и тогда «упаковку» ключа данных мог бы посчитать кто угодно.
+    Проверка — пробный обмен с одноразовым эфемерным ключом: это не ключ
+    получателя и не расшифрование, а проверка, что результат обмена зависит
+    от обеих сторон (contributory behavior). Нормальный ключ проверку проходит.
+    """
+    ephemeral_private = X25519PrivateKey.generate()
+    try:
+        shared_secret = ephemeral_private.exchange(public_key)
+    except Exception as exc:  # .backend отклонил точку — ключ непригоден
+        raise KeyFileError("Открытый ключ не проходит проверку X25519 и не может использоваться.") from exc
+    if shared_secret == b"\x00" * 32:
+        raise KeyFileError(
+            "Открытый ключ относится к точкам малого порядка X25519: файлы для него "
+            "мог бы расшифровать любой желающий. Такой ключ использовать нельзя."
+        )
+
+
 def load_public_key(path: Path) -> X25519PublicKey:
     """Загрузить и проверить открытый ключ X25519 из PEM-файла.
 
@@ -80,11 +103,13 @@ def load_public_key(path: Path) -> X25519PublicKey:
 
     if not isinstance(key, X25519PublicKey):
         raise KeyFileError("Этот ключ не является ключом X25519, который использует SFP Lite.")
+    ensure_usable_public_key(key)
     return key
 
 
 def save_public_key(public_key: X25519PublicKey, path: Path, *, overwrite: bool = False) -> None:
     """Сохранить открытый ключ в PEM-файл (по умолчанию — не перезаписывать существующий)."""
+    ensure_usable_public_key(public_key)
     if path.exists() and not overwrite:
         raise DestinationExistsError(
             f"Файл уже существует: {path}. Если это осознанная замена, укажите --force/overwrite."

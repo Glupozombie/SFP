@@ -151,6 +151,10 @@ def decrypt_sfplite_file(
                 shared_secret = private_key.exchange(ephemeral_public)
             except ValueError as exc:
                 raise InvalidFormatError("Некорректный эфемерный открытый ключ в заголовке контейнера.") from exc
+            if shared_secret == b"\x00" * 32:
+                # Эфемерная точка малого порядка: общий секрет предсказуем,
+                # продолжать нельзя даже если тег упаковки вдруг совпал бы.
+                raise InvalidFormatError("Некорректный эфемерный открытый ключ в заголовке контейнера.")
             wrapping_key = HKDF(
                 algorithm=hashes.SHA256(),
                 length=32,
@@ -176,6 +180,8 @@ def decrypt_sfplite_file(
             expected_counter = 0
             finished = False
             while not finished:
+                if expected_counter > 0xFFFF_FFFF:
+                    raise InvalidFormatError("Счётчик чанков контейнера вышел за пределы формата.")
                 files_module.check_cancelled(cancel_event)
                 counter, flags, ciphertext_len = read_chunk_header(fin)
                 if counter != expected_counter:

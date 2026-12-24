@@ -103,6 +103,10 @@ def encrypt_file(
         format=serialization.PublicFormat.Raw,
     )
     shared_secret = ephemeral_private.exchange(public_key)
+    if shared_secret == b"\x00" * 32:
+        # Точка малого порядка у открытого ключа получателя: общий секрет
+        # получится предсказуемым для любого. Отказ до любых данных файла.
+        raise InvalidFormatError("Открытый ключ получателя непригоден (точки малого порядка X25519).")
     # HKDF: ключ упаковки выводится из общего секрета; соль = отпечаток
     # получателя (привязка именно к этому ключу), info = строка контекста.
     wrapping_key = HKDF(
@@ -145,6 +149,10 @@ def encrypt_file(
             # пустой файл и файл, кратный размеру чанка).
             current = fin.read(CHUNK_SIZE)
             while True:
+                if counter > 0xFFFF_FFFF:
+                    # Практически недостижимо (нужен файл >256 ТиБ), но ошибка
+                    # должна быть нашим понятным исключением, а не struct.error.
+                    raise InvalidFormatError("Файл слишком большой для формата SFP Lite (счётчик чанков переполнен).")
                 files_module.check_cancelled(cancel_event)
                 following = fin.read(CHUNK_SIZE)
                 is_last = not following
