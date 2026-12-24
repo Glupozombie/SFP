@@ -1,195 +1,122 @@
-# SFP Secure File Program
+# SFP Lite
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-blue?style=flat-square" />
-  <img src="https://img.shields.io/badge/Backend-Python-orange?style=flat-square" />
-  <img src="https://img.shields.io/badge/Security-AES--256%20%7C%20PBKDF2%20%7C%20HMAC-green?style=flat-square" />
-</p>
+**SFP Lite** — шифрование файлов открытым ключом. Состоит из **двух отдельных
+программ**:
 
----
+- **SFP Lite Encryptor** — только шифрует. У него есть лишь *открытый* ключ,
+  расшифровать им ничего нельзя — как почтовый ящик, куда можно только
+  бросать письма.
+- **SFP Lite Decryptor** — только расшифровывает. У него хранится
+  *закрытый* ключ под паролем. Кто владеет Decryptor и паролем — тот
+  может открыть файлы. Потерял пароль или закрытый ключ — файлы не вернуть.
 
-# 🇷🇺 Русская версия
+Так задумано специально: шифратор можно держать на рабочей машине,
+передавать людям или даже публиковать — секрета в нём нет.
 
-##  Описание
-**SFA Secure File Program** — современное кроссплатформенное приложение для безопасного шифрования и дешифрования файлов. Всё просто, быстро и безопасно.
+## Что умеет
 
----
+- Шифрование и расшифрование файлов и папок (рекурсивно, с сохранением
+  структуры каталогов, включая пустые папки).
+- Пустые, большие и Unicode/русские имена файлов и папок.
+- Потоковое шифрование чанками по 64 КиБ: большие файлы не требуют
+  загрузки целиком в память.
+- Проверка подлинности каждого чанка: повреждённый или подменённый файл
+  обнаруживается и **не** выдаётся за успешный результат.
+- Защита от случайной перезаписи и повторного шифрования уже зашифрованных
+  файлов; исходные файлы никогда не изменяются и не удаляются.
+- Удобные интерфейс и командная строка у каждого приложения, прогресс
+  по файлам, отмена, журналы без секретов.
+- Чтение **старых форматов** оригинального SFP в Decryptor — только чтение:
+  GUI-формат без заголовка и terminal-формат `SFA_ENCRYPTED_FILE_V1`
+  (проверено на эталонных файлах, созданных исходным кодом оригинала).
+- Windows, Linux и macOS. Python 3.11+.
 
-##  Быстрый старт
+## Криптография вкратце
 
-1. Установите [Python 3.8+](https://python.org/) (с галочкой "Add to PATH")
-2. `pip install -r requirements.txt`
-3. Windows: `start.bat` | Linux/macOS: `chmod +x start.sh && ./start.sh`
+Новый формат `.sfpl` (версия 1): X25519 + HKDF-SHA256 + AES-256-GCM —
+гибридное шифрование. Для каждого файла: свежий случайный ключ данных
+(«DEK»), который шифруется открытым ключом получателя; сами данные —
+AES-256-GCM потоком чанков с аутентификацией. Пояснение простым языком —
+в [docs/CRYPTOGRAPHY.md](docs/CRYPTOGRAPHY.md), точная структура файла —
+в [docs/FILE_FORMAT.md](docs/FILE_FORMAT.md).
 
----
+## Быстрый старт
 
-##  Ручная установка
-
-```bash
-pip install -r requirements.txt
-```
-
----
-
-##  Структура проекта
-```
-SFA_Secure_File_Programm-main/
-├── terminal_version/     # Скрипты Python для шифрования/дешифрования
-│   ├── ...
-├── start.bat             # Быстрый запуск для Windows
-├── start.sh              # Быстрый запуск для Linux/macOS
-├── requirements.txt      # Python-зависимости
-├── README.md             # Документация (этот файл)
-├── БЫСТРЫЙ_ЗАПУСК.md     # Краткая инструкция
-└── ...
-```
-
----
-
-##  Безопасность
-- **Шифрование:** AES-256 (CBC)
-- **Ключи:** PBKDF2 (100 000 итераций, соль)
-- **Контроль целостности:** HMAC-SHA256
-- **Каждый файл:** уникальная соль и IV
-- **Пароли:** нигде не сохраняются
-
----
-
-##  Как пользоваться
-1. Запустите приложение
-2. Выберите режим: "Зашифровать" или "Дешифровать"
-3. Выберите файл или папку
-4. Введите пароль (запомните его!)
-5. Дождитесь завершения операции
-
----
-
-##  Логи и отладка
-- Все действия логируются:
-  - `encryption.log` — шифрование
-  - `decryption.log` — дешифрование
-  - `folder_encryption.log` — шифрование папок
-  - `folder_decryption.log` — дешифрование папок
-- Если что-то не работает — проверьте эти логи!
-
----
-
-## ❓ FAQ
-- **Python не найден:** Установите с https://python.org/ ("Add to PATH")
-- **cryptography не установлена:** `pip install cryptography`
-- **Не запускается:** Запустите `start.bat` или `start.sh` — они сами проверят зависимости
-
----
-
-##  Для новичков
-1. Запустите `start.bat` (Windows) или `./start.sh` (Linux/macOS)
-2. Если появится ошибка — следуйте подсказкам
-3. Если не помогло — проверьте README.md и логи
-4. Всё равно не работает? — напишите issue на GitHub
-
----
-
-##  Лицензия
-Этот проект предназначен для защиты ваших данных. Пароль не восстанавливается — храните его в надёжном месте!
-
----
-
-##  Важно для пользователей Windows
-
-> **Рекомендуется запускать проект через редактор кода** (например, [Cursor](https://www.cursor.so/) или [Visual Studio Code](https://code.visualstudio.com/)),
-> чтобы избежать проблем с путями и правами доступа. Если запускать не из редактора, программа может не стартовать или работать некорректно!
-
----
-
-# 🇬🇧 English version
-
-##  Description
-**SFA Secure File Program** is a modern cross-platform app for secure file encryption and decryption. Simple, fast, secure.
-
----
-
-##  Quick Start
-
-1. Install [Python 3.8+](https://python.org/) (with "Add to PATH")
-2. `pip install -r requirements.txt`
-3. Windows: `start.bat` | Linux/macOS: `chmod +x start.sh && ./start.sh`
-
----
-
-##  Manual install
+Python 3.11 или новее, затем:
 
 ```bash
-pip install -r requirements.txt
+python -m venv .venv
+# Windows: .venv\Scripts\activate   |   Linux/macOS: source .venv/bin/activate
+pip install .
 ```
 
----
+Дальше новичку — [START_HERE.md](START_HERE.md) (пошагово).
+Кратко CLI-сценарий:
 
-##  Project structure
+```bash
+# 1) Decryptor: создать ключевую пару (пароль спросят интерактивно)
+sfp-lite-decryptor init
+sfp-lite-decryptor backup my-backup.pem
+sfp-lite-decryptor export-public transfer-public.pem
+
+# 2) Encryptor — уже на другой машине/отдельно: установить открытый ключ
+sfp-lite-encryptor import-public transfer-public.pem
+
+# 3) Зашифровать файл или папку
+sfp-lite-encryptor encrypt ./documents -o ./encrypted
+
+# 4) Decryptor отдельно: расшифровать
+sfp-lite-decryptor decrypt ./encrypted -o ./restored
 ```
-SFA_Secure_File_Programm-main/
-├── terminal_version/           # Main app folder
-│   └── ...
-├── start.bat             # Quick launch for Windows
-├── start.sh              # Quick launch for Linux/macOS
-├── requirements.txt      # Python dependencies
-├── README.md             # Documentation (this file)
-├── БЫСТРЫЙ_ЗАПУСК.md     # Quick start in Russian
-└── ...
+
+Без установки в PATH можно запускать файлы `run_encryptor.py` /
+`run_decryptor.py` из папки проекта; без аргументов они открывают окно.
+Для запуска окон в Linux может понадобиться пакет Tkinter вашей системы
+(на Ubuntu/Debian это `python3-tk`), на Windows/macOS он обычно уже есть.
+
+## Структура
+
+```
+sfp_lite/            код приложений и общих модулей
+  encryptor_app.py   Encryptor: CLI (только шифрование)
+  gui_encryptor.py   Encryptor: окно
+  decryptor_app.py   Decryptor: CLI (только расшифрование + ключи)
+  gui_decryptor.py   Decryptor: окно
+  encrypt_file.py    шифрование (только открытый ключ)
+  decrypt_file.py    расшифрование + атомарная публикация
+  keys_public.py     открытый ключ, отпечаток
+  keys_private.py    закрытый ключ под паролем (ТОЛЬКО для Decryptor)
+  format.py          формат контейнера v1 (общий, без секретов)
+  legacy.py          чтение старых форматов (только Decryptor)
+  files.py           temp-файлы, публикация, пакетная обработка
+tests/               pytest: round-trip, криптоатаки, legacy, CLI, граница
+docs/                документация для новичка (см. ниже)
+tools/               пересоздание legacy-фикстур, сборка exe отдельным файлом
 ```
 
----
+## Документация
 
-##  Security
-- **Encryption:** AES-256 (CBC)
-- **Keys:** PBKDF2 (100,000 iterations, salt)
-- **Integrity:** HMAC-SHA256
-- **Each file:** unique salt and IV
-- **Passwords:** never stored
+- [START_HERE.md](START_HERE.md) — запуск для человека без опыта
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — устройство двух приложений
+- [docs/SECURITY.md](docs/SECURITY.md) — модель угроз и правила для ключей
+- [docs/CRYPTOGRAPHY.md](docs/CRYPTOGRAPHY.md) — криптография простым языком
+- [docs/FILE_FORMAT.md](docs/FILE_FORMAT.md) — байтовая структура `.sfpl`
+- [docs/ORIGINAL_PROJECT_AUDIT.md](docs/ORIGINAL_PROJECT_AUDIT.md) — аудит оригинала
+- [docs/CODE_EXPLANATION.md](docs/CODE_EXPLANATION.md) — разбор кода для новичка
+- [docs/TESTING.md](docs/TESTING.md) — как запускать тесты и проверки
+- [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) — решение типовых ошибок
+- [docs/TASKLOG.md](docs/TASKLOG.md) — журнал задач (перенесено из Linear, см. внутри)
 
----
+## Честные ограничения
 
-##  How to use
-1. Launch the app
-2. Choose mode: "Encrypt" or "Decrypt"
-3. Select file or folder
-4. Enter password (remember it!)
-5. Wait for the operation to finish
+- Любой, у кого есть открытый ключ, может *создать* зашифрованный файл
+  для получателя: отправитель не аутентифицируется (целостность защищает
+  от изменения уже созданного файла, а не от подделки отправителя).
+- Исходное имя файла и его размер видны в заголовке зашифрованного файла.
+- Закрытый ключ защищает только пароль: слабый пароль = слабая защита.
+  Потерянный пароль или закрытый ключ восстановить невозможно.
+- Подробно — в [docs/SECURITY.md](docs/SECURITY.md).
 
----
+## Лицензия
 
-##  Logs & troubleshooting
-- All actions are logged:
-  - `encryption.log` — encryption
-  - `decryption.log` — decryption
-  - `folder_encryption.log` — folder encryption
-  - `folder_decryption.log` — folder decryption
-- If something doesn't work — check these logs!
-
----
-
-## ❓ FAQ
-- **Python not found:** Install from https://python.org/ ("Add to PATH")
-- **cryptography not installed:** `pip install cryptography`
-- **App won't start:** Run `start.bat` or `start.sh` — they will check dependencies for you
-
----
-
-##  For beginners
-1. Run `start.bat` (Windows) or `./start.sh` (Linux/macOS)
-2. If you see an error — follow the instructions
-3. If it doesn't help — check README.md and logs
-4. Still not working? — open an issue on GitHub
-
----
-
-##  License
-This project is intended to protect your data. Passwords cannot be recovered — keep them safe!
-
----
-
-##  Important for Windows users
-
-> **It is recommended to run the project through a code editor** (for example, [Cursor](https://www.cursor.so/) or [Visual Studio Code](https://code.visualstudio.com/)),
-> to avoid problems with paths and access rights. If you do not run it from an editor, the program may not start or may not work correctly!
-
----
+MIT — см. [LICENSE](LICENSE).
