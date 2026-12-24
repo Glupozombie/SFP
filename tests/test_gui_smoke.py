@@ -7,11 +7,11 @@
 
 from __future__ import annotations
 
-import tkinter as tk
-
 import pytest
 
-pytest.importorskip("tkinter", reason="нет Tkinter в этом окружении Python")
+# importorskip ДОБАВЛЯЕТ модуль в переменную: прямой `import tkinter` выше
+# превратил бы отсутствие Tkinter в ошибку коллекции вместо честного skip.
+tk = pytest.importorskip("tkinter", reason="нет Tkinter в этом окружении Python")
 
 
 def _make_root() -> tk.Tk:
