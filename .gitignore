@@ -1,0 +1,24 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+.coverage
+htmlcov/
+
+# Служебные данные приложений и журналы — никогда не коммитим
+logs/
+*.log
+
+# Пользовательские ключи (кроме тестовых фикстур без секретов)
+*private*.pem
+!tests/fixtures/**/*.pem
+
+# Зашифрованные пользовательские файлы и временные файлы операций
+*.sfpl
+*.part-*

@@ -1,0 +1,118 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: "Tests (${{ matrix.os }} / Python ${{ matrix.python-version }})"
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install package and dev tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: Lint with ruff
+        run: ruff check sfp_lite tests tools run_encryptor.py run_decryptor.py
+
+      - name: Check formatting with ruff
+        run: ruff format --check sfp_lite tests tools run_encryptor.py run_decryptor.py
+
+      - name: Type check with mypy
+        run: mypy sfp_lite
+
+      - name: Run tests
+        run: python -m pytest -q
+
+      - name: Compile everything (smoke check)
+        run: python -m compileall -q sfp_lite run_encryptor.py run_decryptor.py
+
+      # Настоящие окна GUI: без дисплея Tkinter честно пропускает тесты,
+      # а под xvfb (только Linux-jobs) окна создаются по-настоящему.
+      - name: Install xvfb for GUI smoke tests
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+
+      - name: GUI smoke tests (real windows under xvfb)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a python -m pytest tests/test_gui_smoke.py -q
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install and audit dependencies
+        run: |
+          python -m pip install --upgrade pip
+          # ensurepip кладёт в свежее окружение старый setuptools, не являющийся
+          # зависимостью проекта; обновляем его, чтобы аудит не шумел ложно.
+          python -m pip install --upgrade setuptools
+          python -m pip install -e ".[dev]"
+          pip-audit
+
+  build:
+    name: "Build apps (${{ matrix.os }})"
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install package and build tool
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[build]"
+
+      - name: Build Encryptor and Decryptor (PyInstaller one-file)
+        run: python tools/build_executables.py
+
+      - name: Smoke-run built apps (--help, no decrypt in Encryptor)
+        run: python tools/smoke_built_apps.py dist
+
+      - name: Verify no Decryptor modules inside Encryptor artifact
+        run: python tools/check_encryptor_artifact.py "dist/sfp-lite-encryptor${{ runner.os == 'Windows' && '.exe' || '' }}"
+
+      - name: Upload built apps
+        uses: actions/upload-artifact@v4
+        with:
+          name: sfp-lite-${{ matrix.os }}
+          path: dist/
+          if-no-files-found: error

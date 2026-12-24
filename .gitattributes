@@ -1,0 +1,12 @@
+# Эталонные фикстуры legacy-форматов — точные байты оригинала.
+# Без этой строки Git на Windows (core.autocrlf) превращал бы LF в CRLF
+# при checkout, и SHA-256 текстовых фикстур расходился с эталоном.
+tests/fixtures/legacy/** binary
+
+# Исходники и скрипты запуска всегда с LF: иначе .sh не запустятся на Linux/macOS,
+# а Python всё равно нормально читает LF на любой платформе.
+*.py text eol=lf
+*.sh text eol=lf
+*.toml text eol=lf
+*.yml text eol=lf
+*.md text eol=lf
