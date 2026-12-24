@@ -172,3 +172,26 @@
   в этом репозитории, архив больше не нужен.
 - В Linear по-прежнему ничего не заводится в MOO (MOO — только Moodle);
   отдельной команды у подключения нет, источник правды — этот файл.
+
+## Финал переработки в main (2026-12-24)
+
+- PR #1 смержен в `main`: merge-коммит `e37c4c5`. История оригинала
+  сохранена, тег `original-before-sfp-lite` на `b034100`, force push нет.
+- CI на PR (run 51562340344) и на `main` (run 51567940295):
+  **все 19 jobs success** — Tests (Ubuntu/Windows/macOS × Python
+  3.11/3.12/3.13/3.14/3.15), Dependency audit, Build apps × 3 ОС.
+  На обоих прогонах часть macOS-jobs отменялась длинной очередью
+  runner-ов GitHub (cancelled, не failure) и перезапускалась
+  `gh run rerun --failed` до зелёного результата.
+- Создан GitHub Release `v1.0.0` (без бинарных ассетов: из песочницы
+  недоступен blob-хост артефактов Actions). Собранные приложения лежат
+  в артефактах CI-runs `sfp-lite-{ubuntu,windows,macos}-latest`
+  (jobs Build apps; для Encryptor дополнительно проверено отсутствие
+  модулей Decryptor внутри артефакта и отсутствие команды `decrypt`).
+- Редактирование GitHub About (description/topics) интеграция отклонила
+  403 — описание и topics нужно выставить вручную в Settings репозитория;
+  метаданные пакета в `pyproject.toml` актуализированы.
+- Локальная PyInstaller-сборка в песочнице заблокирована окружением
+  (нет shared `libpython`, релизный хост GitHub недоступен); сборка
+  доказана на CI runners трёх ОС.
+- В Linear ничего не создавалось и MOO не трогался: ведение — этот файл.
