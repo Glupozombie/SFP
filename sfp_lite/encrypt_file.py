@@ -227,3 +227,63 @@ def encrypt_path(
         )
 
     return files_module.run_batch(jobs, handler, cancel_event=cancel_event, progress_cb=progress_cb)
+
+
+def encrypt_paths(
+    sources: list[Path],
+    output_dir: Path,
+    public_key: X25519PublicKey,
+    *,
+    overwrite: bool = False,
+    cancel_event: threading.Event | None = None,
+    progress_cb: files_module.ProgressCallback | None = None,
+    on_bytes_progress: BytesProgressCallback | None = None,
+) -> files_module.BatchResult:
+    """Зашифровать несколько выбранных файлов (и/или папок) в один каталог результата.
+
+    Файлы кладутся плоско в ``output_dir`` с суффиксом ``.sfpl``; каждая папка
+    обрабатывается рекурсивно под подкаталогом со своим именем. Если два файла
+    из разных папок называются одинаково, второй честно получит ошибку
+    «файл результата уже существует» в общем итоге — молчаливой перезаписи нет.
+    """
+    # Сначала честно считаем, сколько всего файлов предстоит: прогресс
+    # «N из M» должен знать конечный M ещё до старта.
+    total_jobs = 0
+    for source in sources:
+        if source.is_file():
+            total_jobs += 1
+        elif source.is_dir():
+            total_jobs += len(files_module.collect_files(source))
+        else:
+            raise SfpLiteError(f"Путь не найден или не является файлом/папкой: {source}")
+
+    combined = files_module.BatchResult()
+    for source in sources:
+        offset = len(combined.outcomes)
+
+        def shifted_progress(done: int, _inner_total: int, current: Path, _offset: int = offset) -> None:
+            if progress_cb is not None:
+                progress_cb(_offset + done, total_jobs, current)
+
+        if source.is_file():
+            result = encrypt_path(
+                source,
+                output_dir,
+                public_key,
+                overwrite=overwrite,
+                cancel_event=cancel_event,
+                progress_cb=shifted_progress if progress_cb is not None else None,
+                on_bytes_progress=on_bytes_progress,
+            )
+        else:
+            result = encrypt_path(
+                source,
+                output_dir / source.name,
+                public_key,
+                overwrite=overwrite,
+                cancel_event=cancel_event,
+                progress_cb=shifted_progress if progress_cb is not None else None,
+                on_bytes_progress=on_bytes_progress,
+            )
+        combined.outcomes.extend(result.outcomes)
+    return combined

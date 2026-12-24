@@ -113,3 +113,26 @@ def test_empty_folder(tmp_path, private_key, public_key) -> None:
     dec_result = decrypt_path(tmp_path / "enc", tmp_path / "dec", private_key)
     assert dec_result.total == 0
     assert (tmp_path / "dec").is_dir()
+
+
+def test_encrypt_multiple_files_via_encrypt_paths(tmp_path, private_key, public_key) -> None:
+    """Несколько выбранных файлов: encrypt_paths шифрует каждый в общий каталог."""
+    from sfp_lite.decrypt_file import decrypt_file_auto
+    from sfp_lite.encrypt_file import encrypt_paths
+
+    sources = []
+    for name, content in [("один.txt", b"one"), ("два.bin", bytes(range(256)) * 10)]:
+        p = tmp_path / "src" / name
+        p.parent.mkdir(exist_ok=True)
+        p.write_bytes(content)
+        sources.append(p)
+
+    out_dir = tmp_path / "vault"
+    result = encrypt_paths(sources, out_dir, public_key)
+    assert result.is_full_success
+
+    for src in sources:
+        restored = tmp_path / "restored" / src.name
+        restored.parent.mkdir(exist_ok=True)
+        decrypt_file_auto(out_dir / (src.name + ".sfpl"), restored, private_key)
+        assert restored.read_bytes() == src.read_bytes()

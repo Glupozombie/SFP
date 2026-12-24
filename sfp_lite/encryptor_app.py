@@ -8,7 +8,7 @@
 
     sfp-lite-encryptor import-public public.pem [--force]
     sfp-lite-encryptor fingerprint [--public-key PATH]
-    sfp-lite-encryptor encrypt SOURCE -o OUTPUT_DIR [--overwrite]
+    sfp-lite-encryptor encrypt SOURCE [SOURCE ...] -o OUTPUT_DIR [--overwrite]
     sfp-lite-encryptor gui
 """
 
@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 from .app_paths import encryptor_public_key_path
-from .encrypt_file import encrypt_path
+from .encrypt_file import encrypt_path, encrypt_paths
 from .errors import SfpLiteError
 from .keys_public import fingerprint_of, format_fingerprint, import_public_key, load_public_key
 from .logging_utils import setup_logging
@@ -64,19 +64,29 @@ def _cmd_fingerprint(args: argparse.Namespace) -> int:
 
 def _cmd_encrypt(args: argparse.Namespace, logger) -> int:  # type: ignore[no-untyped-def]
     public_key = _load_configured_public_key(args.public_key)
-    logger.info("Начало шифрования: %s", args.source)
+    logger.info("Начало шифрования: %s", ", ".join(str(p) for p in args.sources))
 
     def progress(done: int, total: int, current: Path) -> None:
         print(f"[{done}/{total}] {current}")
 
     try:
-        result = encrypt_path(
-            args.source,
-            args.output_dir,
-            public_key,
-            overwrite=args.overwrite,
-            progress_cb=progress,
-        )
+        if len(args.sources) == 1:
+            # Один источник — прежняя семантика: содержимое папки прямо в output_dir.
+            result = encrypt_path(
+                args.sources[0],
+                args.output_dir,
+                public_key,
+                overwrite=args.overwrite,
+                progress_cb=progress,
+            )
+        else:
+            result = encrypt_paths(
+                args.sources,
+                args.output_dir,
+                public_key,
+                overwrite=args.overwrite,
+                progress_cb=progress,
+            )
     except KeyboardInterrupt:
         print("\nШифрование отменено пользователем. Уже готовые файлы остались, временных файлов нет.")
         return 130
@@ -106,8 +116,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_fp = sub.add_parser("fingerprint", help="Показать отпечаток установленного открытого ключа")
     p_fp.add_argument("--public-key", type=Path, default=None, help="Другой файл открытого ключа")
 
-    p_enc = sub.add_parser("encrypt", help="Зашифровать файл или папку")
-    p_enc.add_argument("source", type=Path, help="Исходный файл или папка")
+    p_enc = sub.add_parser("encrypt", help="Зашифровать файл(ы) или папку")
+    p_enc.add_argument(
+        "sources",
+        type=Path,
+        nargs="+",
+        help="Исходный файл, несколько файлов или папка",
+    )
     p_enc.add_argument("-o", "--output-dir", type=Path, required=True, help="Куда положить .sfpl")
     p_enc.add_argument("--public-key", type=Path, default=None, help="Открытый ключ (по умолчанию установленный)")
     p_enc.add_argument("--overwrite", action="store_true", help="Разрешить перезапись существующих .sfpl")

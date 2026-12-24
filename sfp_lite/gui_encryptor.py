@@ -19,7 +19,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, scrolledtext, ttk
 
 from .app_paths import encryptor_public_key_path
-from .encrypt_file import encrypt_path
+from .encrypt_file import encrypt_path, encrypt_paths
 from .errors import SfpLiteError
 from .keys_public import (
     fingerprint_of,
@@ -75,7 +75,7 @@ class EncryptorGui:
 
         actions = tk.Frame(self.root)
         actions.pack(anchor="w", padx=10, pady=6)
-        self.file_btn = ttk.Button(actions, text="Зашифровать файл…", command=lambda: self._choose_and_start(False))
+        self.file_btn = ttk.Button(actions, text="Зашифровать файл(ы)…", command=lambda: self._choose_and_start(False))
         self.file_btn.pack(side="left", padx=(0, 8))
         self.folder_btn = ttk.Button(actions, text="Зашифровать папку…", command=lambda: self._choose_and_start(True))
         self.folder_btn.pack(side="left", padx=(0, 8))
@@ -138,27 +138,35 @@ class EncryptorGui:
     def _choose_and_start(self, is_folder: bool) -> None:
         if is_folder:
             source_text = filedialog.askdirectory(title="Выберите папку для шифрования")
+            if not source_text:
+                return
+            sources = [Path(source_text)]
         else:
-            source_text = filedialog.askopenfilename(title="Выберите файл для шифрования")
-        if not source_text:
-            return
+            # Несколько файлов сразу: диалог с множественным выбором.
+            chosen = filedialog.askopenfilenames(title="Выберите файл(ы) для шифрования")
+            if not chosen:
+                return
+            sources = [Path(p) for p in chosen]
         output_text = filedialog.askdirectory(title="Выберите папку, КУДА положить .sfpl")
         if not output_text:
             return
-        self._start(Path(source_text), Path(output_text))
+        self._start(sources, Path(output_text))
 
-    def _start(self, source: Path, output_dir: Path) -> None:
+    def _start(self, sources: list[Path], output_dir: Path) -> None:
+        # Всё, что связано с виджетами Tk, читаем здесь, в главном потоке,
+        # и передаём рабочему потоку обычными значениями.
         self.cancel_event.clear()
         self.progress_var.set(0.0)
         self.status_var.set("Шифрование…")
         for button in (self.import_btn, self.file_btn, self.folder_btn):
             button.configure(state="disabled")
         self.cancel_btn.configure(state="normal")
-        self._worker = threading.Thread(target=self._worker_main, args=(source, output_dir), daemon=True)
+        overwrite = bool(self.overwrite_var.get())
+        self._worker = threading.Thread(target=self._worker_main, args=(sources, output_dir, overwrite), daemon=True)
         self._worker.start()
-        self._append_log(f"Начало шифрования: {source} -> {output_dir}")
+        self._append_log(f"Начало шифрования: {', '.join(str(s) for s in sources)} -> {output_dir}")
 
-    def _worker_main(self, source: Path, output_dir: Path, overwrite: bool) -> None:
+    def _worker_main(self, sources: list[Path], output_dir: Path, overwrite: bool) -> None:
         """Рабочий поток: здесь НЕЛЬЗЯ трогать виджеты Tk, только очередь."""
         try:
             path = encryptor_public_key_path()
@@ -169,14 +177,24 @@ class EncryptorGui:
             def progress(done: int, total: int, current: Path) -> None:
                 self.events.put(("progress", done, total, str(current)))
 
-            result = encrypt_path(
-                source,
-                output_dir,
-                public_key,
-                overwrite=self.overwrite_var.get(),  # значение прочитано до старта потока в _start? см. ниже
-                cancel_event=self.cancel_event,
-                progress_cb=progress,
-            )
+            if len(sources) == 1:
+                result = encrypt_path(
+                    sources[0],
+                    output_dir,
+                    public_key,
+                    overwrite=overwrite,
+                    cancel_event=self.cancel_event,
+                    progress_cb=progress,
+                )
+            else:
+                result = encrypt_paths(
+                    sources,
+                    output_dir,
+                    public_key,
+                    overwrite=overwrite,
+                    cancel_event=self.cancel_event,
+                    progress_cb=progress,
+                )
         except Exception as exc:  # noqa: BLE001 — обязаны вернуть ошибку в UI, а не потерять поток
             self.events.put(("error", str(exc)))
         else:
