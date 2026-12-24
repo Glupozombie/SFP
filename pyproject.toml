@@ -21,6 +21,12 @@ dev = [
     "pip-audit>=2.7.0",
 ]
 
+# Сборка отдельных исполняемых приложений (tools/build_executables.py).
+# НЕ зависимость времени выполнения: нужна только собирающему.
+build = [
+    "pyinstaller>=6.0",
+]
+
 [project.scripts]
 sfp-lite-encryptor = "sfp_lite.encryptor_app:main"
 sfp-lite-decryptor = "sfp_lite.decryptor_app:main"

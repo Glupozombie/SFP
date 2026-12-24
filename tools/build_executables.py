@@ -53,8 +53,19 @@ def build_one(entry: str, name: str, dist_dir: Path) -> None:
 
 def main() -> int:
     dist_dir = ROOT / "dist"
-    build_one("run_encryptor.py", "sfp-lite-encryptor", dist_dir)
-    build_one("run_decryptor.py", "sfp-lite-decryptor", dist_dir)
+    try:
+        build_one("run_encryptor.py", "sfp-lite-encryptor", dist_dir)
+        build_one("run_decryptor.py", "sfp-lite-decryptor", dist_dir)
+    except subprocess.CalledProcessError as exc:
+        # Частая причина на «голой» системной сборке Python: нет shared
+        # libpython (Debian без libpython3.11). Подсказываем, а не падаем трейсом.
+        print(
+            f"ОШИБКА: PyInstaller завершился с кодом {exc.returncode}. Частые причины: не установлен "
+            'PyInstaller (pip install -e ".[build]") или у локальной сборки Python нет shared '
+            "библиотеки libpython — используйте официальную сборку Python или виртуальное окружение от неё.",
+            file=sys.stderr,
+        )
+        return 1
     print(f"Готово. Отдельные приложения лежат в {dist_dir}")
     return 0
 
