@@ -164,7 +164,10 @@ def test_publish_concurrent_same_destination_only_one_wins(tmp_path) -> None:
         with lock:
             results.append(outcome)
 
-    threads = [_threading.Thread(target=attempt, args=(b"first", "a")), _threading.Thread(target=attempt, args=(b"second", "b"))]
+    threads = [
+        _threading.Thread(target=attempt, args=(b"first", "a")),
+        _threading.Thread(target=attempt, args=(b"second", "b")),
+    ]
     for t in threads:
         t.start()
     for t in threads:
