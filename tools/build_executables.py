@@ -24,9 +24,21 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def _emit_github_errors(output: str) -> None:
+    """Продублировать хвост лога PyInstaller как ::error:: аннотации GitHub.
+
+    Аннотации видны через API check-run, даже когда сырые логи job-а
+    неудобно доставать; каждая строка — отдельное сообщение об ошибке.
+    """
+    tail = output.strip().splitlines()[-25:]
+    for line in tail:
+        escaped = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")[:400]
+        print(f"::error title=Сборка PyInstaller::{escaped}")
+
+
 def build_one(entry: str, name: str, dist_dir: Path) -> None:
     print(f"Собираю {name} из {entry} …")
-    subprocess.run(
+    result = subprocess.run(
         [
             sys.executable,
             "-m",
@@ -47,8 +59,17 @@ def build_one(entry: str, name: str, dist_dir: Path) -> None:
             entry,
         ],
         cwd=str(ROOT),
-        check=True,
+        capture_output=True,
+        text=True,
+        check=False,
     )
+    if result.stdout:
+        print(result.stdout)
+    if result.stderr:
+        print(result.stderr, file=sys.stderr)
+    if result.returncode != 0:
+        _emit_github_errors(result.stdout + "\n" + result.stderr)
+        raise subprocess.CalledProcessError(result.returncode, result.args)
 
 
 def main() -> int:
