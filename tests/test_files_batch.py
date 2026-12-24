@@ -113,3 +113,64 @@ def test_source_unchanged_after_encrypt_and_decrypt(tmp_path, private_key, publi
     decrypt_path(encrypted_dir / "doc.pdf.sfpl", decrypted_dir, private_key)
     assert sha256_file(source) == before
     assert sha256_file(decrypted_dir / "doc.pdf") == before
+
+
+def test_publish_refuses_when_link_unsupported(tmp_path, monkeypatch) -> None:
+    """Если ФС не умеет os.link — отказ, а не небезопасный check-then-replace.
+
+    Между проверкой существования и os.replace возможна гонка: другой
+    процесс создаёт файл назначения, и «fallback» его перезапишет.
+    Поэтому при недоступности link публикация обязана завершиться ошибкой,
+    а файл назначения не должен появиться.
+    """
+    import os as _os
+
+    from sfp_lite import files as files_module
+    from sfp_lite.errors import SfpLiteError
+
+    temp_path = tmp_path / ".out.part-deadbeef"
+    temp_path.write_bytes(b"payload")
+    destination = tmp_path / "out.bin"
+
+    def broken_link(src, dst):
+        raise OSError(38, "Operation not supported")  # ENOTSUP, как на FAT
+
+    monkeypatch.setattr(_os, "link", broken_link)
+    with pytest.raises(SfpLiteError):
+        files_module.publish_temp_file(temp_path, destination, overwrite=False)
+    assert not destination.exists(), "при отказе назначение не должно создаваться"
+
+
+def test_publish_concurrent_same_destination_only_one_wins(tmp_path) -> None:
+    """Два одновременных publish в одно имя без overwrite: ровно один успех."""
+    import threading as _threading
+
+    from sfp_lite import files as files_module
+    from sfp_lite.errors import DestinationExistsError
+
+    destination = tmp_path / "race.bin"
+    results: list[str] = []
+    lock = _threading.Lock()
+
+    def attempt(payload: bytes, tag: str) -> None:
+        temp_path = files_module.make_temp_path(destination)
+        temp_path.write_bytes(payload)
+        try:
+            files_module.publish_temp_file(temp_path, destination, overwrite=False)
+            outcome = "ok"
+        except DestinationExistsError:
+            outcome = "exists"
+            files_module.cleanup_best_effort(temp_path)
+        with lock:
+            results.append(outcome)
+
+    threads = [_threading.Thread(target=attempt, args=(b"first", "a")), _threading.Thread(target=attempt, args=(b"second", "b"))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert sorted(results) == ["exists", "ok"], "ровно один поток должен победить, другой — получить отказ"
+    assert destination.read_bytes() in (b"first", b"second")
+    leftovers = [p for p in tmp_path.iterdir() if ".part-" in p.name]
+    assert leftovers == [], f"временных файлов остаться не должно: {leftovers}"
