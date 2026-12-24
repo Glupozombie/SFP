@@ -132,3 +132,49 @@ def test_save_and_load_private_directly(tmp_path, private_key) -> None:
     path = tmp_path / "direct.pem"
     save_private_key(private_key, PASSWORD, path)
     assert fingerprint_of(load_private_key(path, PASSWORD).public_key()) == fingerprint_of(private_key.public_key())
+
+
+def test_private_key_file_is_v2_scrypt_and_owner_only(tmp_path) -> None:
+    """Новый формат файла ключа: v2-рамка, не PEM-OpenSSL, права 0600 на POSIX."""
+    import os
+    import stat
+
+    private_path = tmp_path / "decryptor_private.pem"
+    public_path = tmp_path / "decryptor_private_public.pem"
+    generate_key_pair(PASSWORD, private_path, public_path)
+
+    data = private_path.read_bytes()
+    assert data.startswith(b"-----BEGIN SFP LITE ENCRYPTED PRIVATE KEY-----")
+    assert b"BEGIN ENCRYPTED PRIVATE KEY" not in data, "старый OpenSSL-формат больше не пишет save"
+    # Открытый текст ключа в файле не должен встречаться даже в base64 — проверяем разблокировку
+    assert fingerprint_of(load_private_key(private_path, PASSWORD).public_key())
+    if os.name == "posix":
+        mode = stat.S_IMODE(private_path.stat().st_mode)
+        assert mode & 0o077 == 0, f"файл закрытого ключа доступен не только владельцу: {oct(mode)}"
+
+
+def test_old_pkcs8_key_still_loads_and_upgrades_on_change(tmp_path) -> None:
+    """Совместимость: файл старого формата (BestAvailableEncryption) читается, после смены пароля — v2."""
+    from cryptography.hazmat.primitives import serialization
+
+    from sfp_lite.keys_private import MIN_PASSWORD_LENGTH  # noqa: F401  (документируем порог)
+
+    legacy_path = tmp_path / "legacy.pem"
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+
+    legacy_key = X25519PrivateKey.generate()
+    legacy_pem = legacy_key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.BestAvailableEncryption(PASSWORD.encode("utf-8")),
+    )
+    legacy_path.write_bytes(legacy_pem)
+
+    loaded = load_private_key(legacy_path, PASSWORD)
+    assert fingerprint_of(loaded.public_key()) == fingerprint_of(legacy_key.public_key())
+
+    change_private_key_password(legacy_path, PASSWORD, NEW_PASSWORD)
+    assert legacy_path.read_bytes().startswith(b"-----BEGIN SFP LITE ENCRYPTED PRIVATE KEY-----")
+    assert fingerprint_of(load_private_key(legacy_path, NEW_PASSWORD).public_key()) == fingerprint_of(
+        legacy_key.public_key()
+    )
