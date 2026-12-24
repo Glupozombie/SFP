@@ -17,6 +17,7 @@ PyInstaller не входит в зависимости проекта: он н�
 
 from __future__ import annotations
 
+import contextlib
 import subprocess
 import sys
 from pathlib import Path
@@ -61,6 +62,8 @@ def build_one(entry: str, name: str, dist_dir: Path) -> None:
         cwd=str(ROOT),
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     if result.stdout:
@@ -73,6 +76,11 @@ def build_one(entry: str, name: str, dist_dir: Path) -> None:
 
 
 def main() -> int:
+    # Консоль Windows по умолчанию cp1252: русские print-ы без UTF-8 падают
+    # с UnicodeEncodeError ещё до запуска PyInstaller (поймано на Windows CI).
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(AttributeError, ValueError, OSError):
+            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
     dist_dir = ROOT / "dist"
     try:
         build_one("run_encryptor.py", "sfp-lite-encryptor", dist_dir)

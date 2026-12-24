@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import subprocess
 import sys
 from pathlib import Path
@@ -23,10 +24,20 @@ def _exe(dist_dir: Path, stem: str) -> Path:
 
 
 def _run(exe: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([str(exe), *args], capture_output=True, text=True, timeout=120, check=False)
+    return subprocess.run(
+        [str(exe), *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, check=False
+    )
+
+
+def _utf8_stdio() -> None:
+    # Windows-консоль cp1252 не печатает кириллицу: переключаемся в UTF-8.
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(AttributeError, ValueError, OSError):
+            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
 
 
 def main(argv: list[str]) -> int:
+    _utf8_stdio()
     dist_dir = Path(argv[1]) if len(argv) > 1 else Path("dist")
     encryptor = _exe(dist_dir, "sfp-lite-encryptor")
     decryptor = _exe(dist_dir, "sfp-lite-decryptor")

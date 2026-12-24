@@ -10,12 +10,30 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
+import sys
 from pathlib import Path
 
 from .app_paths import log_path
 
 _FORMAT = "%(asctime)s | %(levelname)s | %(name)s | %(message)s"
+
+
+def ensure_utf8_stdio() -> None:
+    """Переключить консоль в UTF-8, где это возможно (важно на Windows).
+
+    Русские сообщения в консоли cp1252 (английская Windows из коробки)
+    иначе роняют print с UnicodeEncodeError. Замена непечатаемых символов
+    (errors="replace") гарантирует: печать никогда не падает из-за кодировки.
+    В тестах поток может быть StringIO без reconfigure — тогда просто пропускаем.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        with contextlib.suppress(ValueError, OSError):
+            reconfigure(encoding="utf-8", errors="replace")
 
 
 def setup_logging(app_name: str, *, also_console: bool = True) -> logging.Logger:
@@ -28,6 +46,7 @@ def setup_logging(app_name: str, *, also_console: bool = True) -> logging.Logger
     Returns:
         Настроенный ``logging.Logger`` с именем ``sfp_lite.<приложение>``.
     """
+    ensure_utf8_stdio()
     logger = logging.getLogger(f"sfp_lite.{app_name}")
     logger.setLevel(logging.INFO)
     logger.propagate = False

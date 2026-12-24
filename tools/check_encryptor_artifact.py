@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import sys
 from pathlib import Path
 
@@ -26,7 +27,15 @@ FORBIDDEN_MODULES = (
 )
 
 
+def _utf8_stdio() -> None:
+    # Windows-консоль cp1252 не печатает кириллицу: переключаемся в UTF-8.
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(AttributeError, ValueError, OSError):
+            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
+
+
 def main(argv: list[str]) -> int:
+    _utf8_stdio()
     if len(argv) != 2:
         print(__doc__)
         print(f"Использование: {argv[0] if argv else 'check_encryptor_artifact.py'} <путь к exe Encryptor>")
