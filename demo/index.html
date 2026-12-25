@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SFP Lite — веб-демо (Encryptor и Decryptor в браузере)</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { margin: 0; background: #0f172a; color: #e2e8f0; }
+  main { max-width: 880px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 28px; margin: 8px 0 4px; }
+  h2 { font-size: 20px; margin: 0 0 8px; }
+  .sub { color: #94a3b8; margin-top: 0; }
+  .warn { background: #451a03; border: 1px solid #b45309; color: #fde68a; border-radius: 10px; padding: 12px 14px; }
+  section { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 18px; margin-top: 18px; }
+  label { display: block; margin: 10px 0 4px; font-weight: 600; }
+  input[type="password"], input[type="text"], textarea {
+    width: 100%; box-sizing: border-box; padding: 10px; border-radius: 8px;
+    border: 1px solid #475569; background: #0f172a; color: #e2e8f0;
+  }
+  textarea { min-height: 88px; font-family: ui-monospace, monospace; font-size: 12px; }
+  button {
+    background: #2563eb; color: #fff; border: 0; border-radius: 9px;
+    padding: 10px 16px; font-size: 15px; cursor: pointer; margin: 10px 8px 0 0;
+  }
+  button:hover { background: #1d4ed8; }
+  button:disabled { background: #475569; cursor: wait; }
+  button.secondary { background: #334155; }
+  .row { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+  .grow { flex: 1 1 260px; }
+  .status { white-space: pre-wrap; margin-top: 12px; padding: 12px; border-radius: 8px; background: #0f172a; min-height: 22px; }
+  .ok { color: #86efac; } .err { color: #fca5a5; }
+  .filelist { color: #cbd5e1; font-size: 14px; margin: 8px 0 0; padding-left: 18px; }
+  .hint { color: #94a3b8; font-size: 14px; }
+  a.dl { color: #93c5fd; }
+  code { background: #0f172a; padding: 2px 6px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>SFP Lite — демо в браузере</h1>
+  <p class="sub">Настоящие Encryptor и Decryptor из SFP Lite: файлы шифруются в формат <code>.sfpl</code> и обратно через ядро программы (X25519 + HKDF-SHA256 + AES-256-GCM).</p>
+  <div class="warn">⚠️ Это демонстрационный сервер: файлы обрабатываются во временных папках и удаляются после ответа. Не загружайте настоящие секреты и единственные копии важных файлов — для реальной работы используйте настольные приложения SFP Lite Encryptor/Decryptor. Лимит: 32 МиБ на запрос.</div>
+
+  <section>
+    <h2>1. Ключевая пара (Decryptor)</h2>
+    <p class="hint">Создайте пару для демо. Открытый ключ нужен Encryptor-у ниже; закрытый ключ (backup) можно скачать и использовать для расшифрования на этой же странице. Между запросами сервер ничего не хранит — backup-файл хранится только в вашем браузере.</p>
+    <div class="row">
+      <div class="grow">
+        <label for="keyPassword">Пароль закрытого ключа демо</label>
+        <input id="keyPassword" type="password" autocomplete="new-password" placeholder="Длинная фраза-пароль, минимум 12 символов">
+      </div>
+      <button id="createKeysBtn" type="button">Создать ключевую пару</button>
+    </div>
+    <div id="keyStatus" class="status">Пара ещё не создана.</div>
+    <div>
+      <button id="downloadPublicBtn" type="button" class="secondary" disabled>Скачать открытый ключ (.pem)</button>
+      <button id="downloadPrivateBtn" type="button" class="secondary" disabled>Скачать backup закрытого ключа (.pem)</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. Encryptor — только шифрование</h2>
+    <p class="hint">Encryptor знает только открытый ключ. Вставьте PEM открытого ключа или создайте пару выше — поле подставится само.</p>
+    <label for="publicPem">Открытый ключ получателя (PEM)</label>
+    <textarea id="publicPem" placeholder="-----BEGIN PUBLIC KEY-----"></textarea>
+    <label for="encFiles">Файлы для шифрования (можно несколько)</label>
+    <input id="encFiles" type="file" multiple>
+    <label for="encFolder">…или целая папка</label>
+    <input id="encFolder" type="file" webkitdirectory multiple>
+    <ul id="encFileList" class="filelist"></ul>
+    <button id="encryptBtn" type="button">Зашифровать</button>
+    <button id="downloadEncBtn" type="button" class="secondary" disabled>Скачать .sfpl (zip)</button>
+    <div id="encStatus" class="status">Готово к работе.</div>
+  </section>
+
+  <section>
+    <h2>3. Decryptor — только расшифрование</h2>
+    <p class="hint">Нужен backup закрытого ключа (скачанный выше файл или созданный в этой вкладке) и его пароль. Для файлов старого SFP можно указать старый пароль — закрытый ключ тогда не нужен.</p>
+    <label for="privateFile">Backup закрытого ключа (.pem)</label>
+    <input id="privateFile" type="file" accept=".pem">
+    <div class="row">
+      <div class="grow">
+        <label for="decPassword">Пароль закрытого ключа</label>
+        <input id="decPassword" type="password" autocomplete="current-password">
+      </div>
+      <div class="grow">
+        <label for="legacyPassword">Пароль старого SFP (если файл старый)</label>
+        <input id="legacyPassword" type="password" autocomplete="current-password" placeholder="необязательно">
+      </div>
+    </div>
+    <label for="decFiles">Зашифрованные файлы (.sfpl или старые .encrypted)</label>
+    <input id="decFiles" type="file" multiple>
+    <ul id="decFileList" class="filelist"></ul>
+    <button id="decryptBtn" type="button">Расшифровать</button>
+    <button id="downloadDecBtn" type="button" class="secondary" disabled>Скачать восстановленные (zip)</button>
+    <div id="decStatus" class="status">Готово к работе.</div>
+  </section>
+
+  <p class="hint">Скачанные <code>.sfpl</code> открываются и настольными приложениями SFP Lite, а backup закрытого ключа — обычный файл формата v2 программы.</p>
+</main>
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  let createdPublicPem = "";
+  let createdPrivateB64 = "";
+  let createdPrivateName = "decryptor_private.pem";
+  let lastEncZipB64 = "";
+  let lastDecZipB64 = "";
+
+  function setStatus(el, text, kind) {
+    el.textContent = text;
+    el.className = "status" + (kind ? " " + kind : "");
+  }
+  function b64ToBlob(b64, type) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: type || "application/octet-stream" });
+  }
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = filename; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+  function fileToPayload(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result || "");
+        const comma = dataUrl.indexOf(",");
+        resolve({
+          name: file.webkitRelativePath || file.name,
+          data_b64: comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl,
+        });
+      };
+      reader.onerror = () => reject(new Error("Не удалось прочитать файл " + file.name));
+      reader.readAsDataURL(file);
+    });
+  }
+  async function filesPayload(input) {
+    const files = Array.from(input.files || []);
+    const payload = [];
+    for (const f of files) payload.push(await fileToPayload(f));
+    return payload;
+  }
+  function showFileList(input, ul) {
+    ul.innerHTML = "";
+    Array.from(input.files || []).forEach((f) => {
+      const li = document.createElement("li");
+      li.textContent = (f.webkitRelativePath || f.name) + " (" + f.size + " байт)";
+      ul.appendChild(li);
+    });
+  }
+  async function postJson(path, payload) {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    let data = null;
+    try { data = await response.json(); } catch (e) { /* ниже понятная ошибка */ }
+    if (!response.ok || !data || !data.ok) {
+      throw new Error((data && data.error) || ("Сервер ответил с кодом " + response.status));
+    }
+    return data;
+  }
+  function busy(button, on, label) {
+    button.disabled = on;
+    if (label) button.textContent = label;
+  }
+
+  // --- 1. Ключевая пара ---
+  $("createKeysBtn").addEventListener("click", async () => {
+    const btn = $("createKeysBtn");
+    busy(btn, true, "Создаётся…");
+    try {
+      const data = await postJson("/api/keypair/create", { password: $("keyPassword").value });
+      createdPublicPem = data.public_pem;
+      createdPrivateB64 = data.private_backup_b64;
+      $("publicPem").value = createdPublicPem;
+      $("decPassword").value = $("keyPassword").value;
+      $("downloadPublicBtn").disabled = false;
+      $("downloadPrivateBtn").disabled = false;
+      setStatus($("keyStatus"), "Готово. Отпечаток открытого ключа: " + data.fingerprint + "\nОткрытый ключ подставлен в Encryptor ниже, пароль — в Decryptor.", "ok");
+    } catch (err) {
+      setStatus($("keyStatus"), "Ошибка: " + err.message, "err");
+    } finally {
+      busy(btn, false, "Создать ключевую пару");
+    }
+  });
+  $("downloadPublicBtn").addEventListener("click", () => {
+    downloadBlob(new Blob([createdPublicPem], { type: "text/plain" }), "public.pem");
+  });
+  $("downloadPrivateBtn").addEventListener("click", () => {
+    downloadBlob(b64ToBlob(createdPrivateB64, "text/plain"), createdPrivateName);
+  });
+
+  // --- 2. Encryptor ---
+  ["encFiles", "encFolder"].forEach((id) => {
+    $(id).addEventListener("change", () => {
+      showFileList($(id), $("encFileList"));
+      if (id === "encFiles" && $("encFolder").files.length) $("encFolder").value = "";
+    });
+  });
+  $("encryptBtn").addEventListener("click", async () => {
+    const btn = $("encryptBtn");
+    busy(btn, true, "Шифруется…");
+    try {
+      const fromFolder = $("encFolder").files.length > 0;
+      const files = await filesPayload($(fromFolder ? "encFolder" : "encFiles"));
+      if (!files.length) throw new Error("Сначала выберите файл(ы) или папку.");
+      const data = await postJson("/api/encrypt", { public_pem: $("publicPem").value, files: files });
+      lastEncZipB64 = data.zip_b64;
+      $("downloadEncBtn").disabled = false;
+      const lines = data.outcomes.map((o) => (o.ok ? "OK: " : "ОШИБКА: ") + o.source + (o.message ? " — " + o.message : ""));
+      setStatus($("encStatus"), lines.join("\n"), data.outcomes.every((o) => o.ok) ? "ok" : "err");
+    } catch (err) {
+      setStatus($("encStatus"), "Ошибка: " + err.message, "err");
+    } finally {
+      busy(btn, false, "Зашифровать");
+    }
+  });
+  $("downloadEncBtn").addEventListener("click", () => {
+    downloadBlob(b64ToBlob(lastEncZipB64), "sfp-lite-encrypted.zip");
+  });
+
+  // --- 3. Decryptor ---
+  $("decFiles").addEventListener("change", () => showFileList($("decFiles"), $("decFileList")));
+  $("decryptBtn").addEventListener("click", async () => {
+    const btn = $("decryptBtn");
+    busy(btn, true, "Расшифровывается…");
+    try {
+      const files = await filesPayload($("decFiles"));
+      if (!files.length) throw new Error("Сначала выберите зашифрованные файлы.");
+      let privateBackupB64 = createdPrivateB64 || "";
+      const picked = $("privateFile").files[0];
+      if (picked) {
+        const payload = await fileToPayload(picked);
+        privateBackupB64 = payload.data_b64;
+      }
+      const data = await postJson("/api/decrypt", {
+        private_backup_b64: privateBackupB64,
+        password: $("decPassword").value,
+        legacy_password: $("legacyPassword").value,
+        files: files,
+      });
+      lastDecZipB64 = data.zip_b64;
+      $("downloadDecBtn").disabled = false;
+      const lines = data.outcomes.map((o) => (o.ok ? "OK: " : "ОШИБКА: ") + o.source + (o.message ? " — " + o.message : ""));
+      setStatus($("decStatus"), lines.join("\n"), data.outcomes.every((o) => o.ok) ? "ok" : "err");
+    } catch (err) {
+      setStatus($("decStatus"), "Ошибка: " + err.message, "err");
+    } finally {
+      busy(btn, false, "Расшифровать");
+    }
+  });
+  $("downloadDecBtn").addEventListener("click", () => {
+    downloadBlob(b64ToBlob(lastDecZipB64), "sfp-lite-decrypted.zip");
+  });
+})();
+</script>
+</body>
+</html>
