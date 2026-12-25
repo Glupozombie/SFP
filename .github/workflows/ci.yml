@@ -33,10 +33,10 @@ jobs:
           python -m pip install -e ".[dev]"
 
       - name: Lint with ruff
-        run: ruff check sfp_lite tests tools run_encryptor.py run_decryptor.py
+        run: ruff check sfp_lite tests tools demo run_encryptor.py run_decryptor.py
 
       - name: Check formatting with ruff
-        run: ruff format --check sfp_lite tests tools run_encryptor.py run_decryptor.py
+        run: ruff format --check sfp_lite tests tools demo run_encryptor.py run_decryptor.py
 
       - name: Type check with mypy
         run: mypy sfp_lite
@@ -45,7 +45,7 @@ jobs:
         run: python -m pytest -q
 
       - name: Compile everything (smoke check)
-        run: python -m compileall -q sfp_lite run_encryptor.py run_decryptor.py
+        run: python -m compileall -q sfp_lite demo run_encryptor.py run_decryptor.py
 
       # Настоящие окна GUI: без дисплея Tkinter честно пропускает тесты,
       # а под xvfb (только Linux-jobs) окна создаются по-настоящему.
